@@ -5,6 +5,7 @@ on:
     branches:
       - master
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build-and-test:
@@ -14,19 +15,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build pkg-config
+      - name: Install CMake and Ninja
+        uses: lukka/get-cmake@latest
 
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgJsonGlob: vcpkg.json
 
-      - name: Configure (CMake preset)
+      - name: Configure
         run: cmake --preset linux-debug
 
-      - name: Build (CMake preset)
+      - name: Build
         run: cmake --build --preset build-linux-debug
 
-      - name: Run tests
+      - name: Test
         run: ctest --test-dir out/build/linux-debug --output-on-failure
