@@ -11,7 +11,6 @@ set(SRC_DIR ${CMAKE_SOURCE_DIR}/src)
 find_package(spdlog CONFIG REQUIRED)
 find_package(asio CONFIG REQUIRED)
 find_package(OpenSSL REQUIRED)
-find_package(httplib CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
 
@@ -21,15 +20,13 @@ set(MAIN_FILE "${SRC_DIR}/main.cpp")
 set(LOGIC_SOURCES ${ALL_SOURCES})
 list(REMOVE_ITEM LOGIC_SOURCES "${MAIN_FILE}")
 
-
 add_library(phantom_lib ${LOGIC_SOURCES})
 target_include_directories(phantom_lib PUBLIC ${SRC_DIR})
-target_link_libraries(phantom_lib PUBLIC 
-    spdlog::spdlog 
-    asio::asio 
-    OpenSSL::SSL 
-    OpenSSL::Crypto 
-    httplib::httplib 
+target_link_libraries(phantom_lib PUBLIC
+    spdlog::spdlog
+    asio::asio
+    OpenSSL::SSL
+    OpenSSL::Crypto
     nlohmann_json::nlohmann_json
 )
 

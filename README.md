@@ -1,18 +1,14 @@
 # Phantom
 
-Phantom is a lightweight networking proxy designed to work together with Obelisk.
+Phantom is a lightweight TCP reverse-proxy client designed to work with an Obelisk gateway.
 
-It allows servers located behind NAT to accept connections from the public internet by establishing a persistent outbound connection to an Obelisk gateway.
+It lets a service behind NAT accept traffic from the public internet by opening a persistent outbound connection to an Obelisk gateway. Remote clients connect to Obelisk; Phantom forwards that traffic to a local server.
 
-Phantom acts as a transport proxy that forwards traffic between remote clients and a local service.
-
-#Overview
+## Overview
 
 Many environments (home networks, private infrastructure, corporate networks) place servers behind NAT, making them unreachable from the public internet.
 
-Phantom solves this by creating a reverse connection to an Obelisk server that has a public IP address.
-
-Once connected, Phantom receives incoming traffic through the gateway and forwards it to a local server.
+Phantom solves this by creating a reverse connection to an Obelisk server that has a public IP address. Once authorized, Phantom receives incoming traffic through the gateway and forwards it to the configured local service.
 
 ## Architecture
 
@@ -20,107 +16,110 @@ Once connected, Phantom receives incoming traffic through the gateway and forwar
 
 ## Connection flow
 
-Phantom establishes a persistent outbound connection to Obelisk.
+1. Phantom opens a TLS control channel to Obelisk.
+2. Phantom authenticates with `ID_CLIENT` and mutual TLS certificates.
+3. Obelisk assigns a public client port and a data port.
+4. When a remote client connects, Obelisk sends a `CONNECT` command with an OTP.
+5. Phantom opens a data connection to Obelisk, presents the OTP, connects to the local service, and splices both sockets.
 
-This connection acts as a control channel.
+If the control channel drops, Phantom closes active tunnels and reconnects after a short delay. `SIGINT` / `SIGTERM` stop the process cleanly.
 
-Obelisk assigns a public port.
+## Features
 
-When a client connects to that port:
+- Reverse proxy for TCP services behind NAT
+- TLS-protected control channel with client certificates
+- Bidirectional TCP splicing
+- Automatic reconnect on control-channel loss
+- Graceful shutdown on `SIGINT` / `SIGTERM`
+- Rotating file + console logging
+- Low resource usage, simple design
 
-traffic is forwarded through the tunnel
+## Security model
 
-Phantom connects to the configured local server
+- The control channel uses TLS with peer verification.
+- Phantom presents a client certificate (`CERTIFICATE` + `PRIVATE_KEY`) and trusts Obelisk via `TRUSTED_SERVER_CERTIFICATE`.
+- Data-plane sockets between Phantom and Obelisk, and between Phantom and the local service, are plain TCP.
+- Local traffic is assumed to run on a trusted host/network.
 
-data flows between both endpoints.
+Keep `config.json` private: it currently stores PEM material in plaintext.
 
-## Key Features
+## Use cases
 
-Reverse proxy for services behind NAT
+- Home-hosted game servers
+- Exposing a LAN service through a cheap VPS gateway without inbound port forwarding on the home router
 
-Lightweight TCP forwarding
+## Dependencies
 
-TLS-protected control channel
+Managed with vcpkg (manifest mode):
 
-Configurable connection pool
+- Asio
+- OpenSSL
+- spdlog
+- nlohmann-json
+- GTest (tests)
 
-Designed for low resource usage
+## Requirements
 
-Simple architecture
+- C++20 compiler
+- CMake 3.16+
+- vcpkg (`VCPKG_ROOT` set)
+- Ninja (recommended; used by CMake presets)
 
-## Security Model
+## Build
 
-The control connection between Phantom and Obelisk is protected using TLS.
-
-TLS termination is handled exclusively by Obelisk, which holds the certificate.
-
-Connections between Phantom and the local server are not encrypted.
-
-This design choice:
-
-reduces CPU overhead
-
-minimizes latency
-
-assumes the local network environment is already trusted or protected.
-
-## Use Cases
-
-Home-hosted game servers
-
-Run high-performance servers at home while using a cheap VPS as a public gateway.
-
-Dependencies
-
-## Phantom relies on several well-known C++ libraries:
-
-Asio
-
-OpenSSL
-
-spdlog
-
-cpp-httplib "in the future"
-
-nlohmann-json
-
-All dependencies are managed through vcpkg using the manifest mode.
-
-Requirements
-
-C++20 compatible compiler
-
-CMake 3.16+
-
-vcpkg
+```bash
+cmake --preset win-debug          # or linux-debug
+cmake --build --preset build-win-debug
+ctest --test-dir out/build/win-debug --output-on-failure
+```
 
 ## Configuration
 
-Example parameters:
+On first run Phantom reads `config.json` from the working directory. Missing non-secret fields are prompted interactively; the file is then rewritten.
 
-SERVER_IP = example.com
+| Key | Meaning |
+|---|---|
+| `SERVER_IP` | Obelisk hostname or IP |
+| `LOCAL_IP` | Local service address (usually `127.0.0.1`) |
+| `CONTROL_PORT` | Obelisk control port |
+| `LOCAL_PORT` | Local service port |
+| `ID_CLIENT` | Client identity expected by Obelisk |
+| `POOL_SIZE` | Hint sent to Obelisk for how many ready data connections to keep server-side. Phantom itself opens a data socket per `CONNECT` (no client-side warm pool yet). `1` is enough for low/moderate traffic. |
+| `CERTIFICATE` | Client certificate PEM |
+| `PRIVATE_KEY` | Client private key PEM (must match `CERTIFICATE`) |
+| `TRUSTED_SERVER_CERTIFICATE` | Obelisk / CA certificate PEM used for `verify_peer` |
 
-LOCAL_IP = 127.0.0.1
+Example:
 
-CONTROL_PORT = 4455
+```json
+{
+    "SERVER_IP": "example.com",
+    "LOCAL_IP": "127.0.0.1",
+    "CONTROL_PORT": 4455,
+    "LOCAL_PORT": 55555,
+    "ID_CLIENT": 1234567,
+    "POOL_SIZE": 1,
+    "CERTIFICATE": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n",
+    "PRIVATE_KEY": "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n",
+    "TRUSTED_SERVER_CERTIFICATE": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n"
+}
+```
 
-LOCAL_PORT = 55555
+## Project structure
 
-ID_CLIENT = 1234567
+```
+src/                 application and library sources
+  main.cpp           process entry, reconnect loop, signals
+  logger/            logging + config load/save
+  server/            TLS session, control commands, TCP splice
+tests/               unit and integration tests
+docs/                architecture diagram
+vcpkg.json           dependency manifest
+CMakeLists.txt       build configuration
+CMakePresets.json    configure/build presets
+.github/workflows/   CI
+```
 
-POOL_SIZE = **1**
+## License
 
-Specifies the number of pre-established sockets maintained in the connection pool.
-
-Phantom keeps a pool of open connections to Obelisk that are ready to be used when incoming traffic arrives. After each connection is consumed, Phantom automatically creates a new socket to maintain the configured pool size.
-
-The recommended value is 1, which is sufficient for most scenarios with low or moderate traffic.
-
-If you expect frequent or highly concurrent client connections, increasing this value may improve responsiveness by reducing the time required to establish new transport connections.
-
-## Project Structure
-src/            source code
-
-vcpkg.json      dependency manifest
-
-CMakeLists.txt  build configuration
+See [LICENSE.txt](LICENSE.txt).

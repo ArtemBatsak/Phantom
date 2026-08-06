@@ -133,7 +133,7 @@ Config start_up() {
             config.PRIVATE_KEY = j.value("PRIVATE_KEY", config.PRIVATE_KEY);
             config.TRUSTED_SERVER_CERTIFICATE = j.value("TRUSTED_SERVER_CERTIFICATE", config.TRUSTED_SERVER_CERTIFICATE);
 
-            std::cout << "Config loaded\n";
+            spdlog::info("Loaded configuration from config.json");
         }
         catch (const std::exception& e) {
             throw std::runtime_error(std::string("Config is broken: invalid format. ") + e.what());
@@ -156,7 +156,7 @@ Config start_up() {
     }
 
     if (config.LOCAL_PORT == 0) {
-        std::cout << "Введите локальный порт (LOCAL_PORT): ";
+        std::cout << "LOCAL_PORT: ";
         std::cin >> config.LOCAL_PORT;
     }
 

@@ -82,7 +82,7 @@ private:
     void setup_ssl() {
         ssl_ctx_.set_options(asio::ssl::context::default_workarounds | asio::ssl::context::no_sslv2);
 
-        // Генерация временного сертификата (твой код)
+        // Generate a temporary self-signed certificate for the mock
         auto [key_pem, cert_pem] = generate_cert();
         key_pem_ = std::move(key_pem);
         cert_pem_ = std::move(cert_pem);
@@ -272,7 +272,8 @@ TEST(ObeliskIntegrationTest, ShouldReceiveCorrectPorts) {
     cfg.TRUSTED_SERVER_CERTIFICATE = mock_server->certificate_pem();
 
     try {
-        connect_to_obelisk_server(io, cfg);
+        auto session = std::make_shared<Session>(io);
+        connect_to_obelisk_server(session, cfg);
         io.run();
     }
     catch (const std::exception& e) {
@@ -348,28 +349,25 @@ private:
 TEST(ObeliskSplicing, DataIntegrityTransfer) {
     asio::io_context io;
 
-    // Используем случайные порты для теста
+    // Fixed ports for this splice integrity test
     const uint16_t MOCK_LOCAL_SERVICE_PORT = 19999;
     const uint16_t MOCK_SERVER_DATA_PORT = 18888;
     const size_t TEST_DATA_SIZE = 5 * 1024 * 1024 ; 
 
-    // Создаем клиента
     auto client = std::make_shared<ClientTestWrapper>(
         1, "127.0.0.1", "127.0.0.1",
         MOCK_LOCAL_SERVICE_PORT, MOCK_SERVER_DATA_PORT, io
     );
 
-    // Запускаем "Локальный сервис" и "Сервер данных"
+    // Local service endpoint and Obelisk-side data endpoint
     TcpServerMock local_service(io, MOCK_LOCAL_SERVICE_PORT);
     TcpServerMock server_data_entry(io, MOCK_SERVER_DATA_PORT);
 
-    // Подготавливаем сокеты для сплайсинга
     auto proxy_to_server = std::make_shared<tcp::socket>(io);
     auto proxy_to_local = std::make_shared<tcp::socket>(io);
 
-    // Соединяем цепочку
     std::thread connector_thread([&]() {
-        // Прокси подключается к серверу и к локальному сервису
+        // Proxy connects to both ends of the tunnel
         proxy_to_server->connect(tcp::endpoint(asio::ip::make_address("127.0.0.1"), MOCK_SERVER_DATA_PORT));
         proxy_to_local->connect(tcp::endpoint(asio::ip::make_address("127.0.0.1"), MOCK_LOCAL_SERVICE_PORT));
         });
@@ -385,19 +383,16 @@ TEST(ObeliskSplicing, DataIntegrityTransfer) {
     pair.client_socket = proxy_to_local;
     client->test_start_splice(pair);
 
-    // Генерируем данные для проверки
     std::vector<char> sent_payload(TEST_DATA_SIZE);
-    std::iota(sent_payload.begin(), sent_payload.end(), 0); // Заполняем паттерном
+    std::iota(sent_payload.begin(), sent_payload.end(), 0);
 
     std::vector<char> received_payload(TEST_DATA_SIZE, 0);
 
-    // Запускаем io_context в отдельном потоке для асинхронной работы
     std::thread io_thread([&io]() {
         asio::io_context::work work(io);
         io.run();
         });
 
-    // Отправляем данные через "Сервер" и принимаем в "Локальном сервисе"
     std::thread receiver_thread([&]() {
         size_t total_received = 0;
         while (total_received < TEST_DATA_SIZE) {
@@ -409,21 +404,18 @@ TEST(ObeliskSplicing, DataIntegrityTransfer) {
         }
         });
 
-    // Имитируем отправку данных со стороны сервера в прокси
+    // Send from the server side through the proxy toward the local service
     asio::write(server_data_entry.socket(), asio::buffer(sent_payload));
 
     receiver_thread.join();
 
-    // ПРОВЕРКИ
     EXPECT_EQ(sent_payload, received_payload) << "Data mismatch after splicing!";
     EXPECT_EQ(client->get_pool_size(), 1);
 
-    // Тест на корректное закрытие
     client->remove_all_pairs();
     EXPECT_EQ(client->get_pool_size(), 0);
     EXPECT_FALSE(proxy_to_server->is_open());
 
-    // Завершение
     io.stop();
     if (io_thread.joinable()) io_thread.join();
 }

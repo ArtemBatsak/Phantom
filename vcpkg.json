@@ -6,7 +6,6 @@
     "spdlog",
     "asio",
     "openssl",
-    "cpp-httplib",
     "nlohmann-json",
     "gtest"
   ]
