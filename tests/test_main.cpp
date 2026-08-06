@@ -10,12 +10,18 @@
 #include <openssl/evp.h>
 #include <openssl/bn.h>
 
-#include "server/server_class.h" 
-#include "logger/logger.h"
+#include "config/config.h"
+#include "control/session.h"
+#include "data/tunnel_client.h"
+#include "logging/logging.h"
+#include "protocol/packet.h"
 
 
 #include <spdlog/spdlog.h>
 
+#include <chrono>
+#include <numeric>
+#include <thread>
 
 using asio::ip::tcp;
 

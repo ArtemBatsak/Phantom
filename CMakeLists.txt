@@ -16,7 +16,7 @@ find_package(GTest CONFIG REQUIRED)
 
 file(GLOB_RECURSE ALL_SOURCES "${SRC_DIR}/*.cpp")
 
-set(MAIN_FILE "${SRC_DIR}/main.cpp")
+set(MAIN_FILE "${SRC_DIR}/app/main.cpp")
 set(LOGIC_SOURCES ${ALL_SOURCES})
 list(REMOVE_ITEM LOGIC_SOURCES "${MAIN_FILE}")
 

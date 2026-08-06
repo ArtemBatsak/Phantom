@@ -1,17 +1,7 @@
 #pragma once
 
-#include <spdlog/spdlog.h>
-#include <spdlog/sinks/rotating_file_sink.h>
-#include <spdlog/sinks/stdout_color_sinks.h>
-#include <nlohmann/json.hpp>
-
 #include <cstdint>
-#include <fstream>
-#include <filesystem>
-#include <iostream>
 #include <string>
-
-using json = nlohmann::json;
 
 struct Config {
     std::string SERVER_IP;
@@ -25,5 +15,5 @@ struct Config {
     std::string TRUSTED_SERVER_CERTIFICATE;
 };
 
-Config start_up();
-void init_logging();
+// Load config.json (prompt for missing fields), validate certs, rewrite file.
+Config load_config();

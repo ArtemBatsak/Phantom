@@ -108,10 +108,13 @@ Example:
 ## Project structure
 
 ```
-src/                 application and library sources
-  main.cpp           process entry, reconnect loop, signals
-  logger/            logging + config load/save
-  server/            TLS session, control commands, TCP splice
+src/
+  app/               process entry, reconnect loop, signals
+  config/            config.json load/validate/save
+  logging/           spdlog setup
+  protocol/          shared packet / command constants
+  control/           TLS control session with Obelisk
+  data/              tunnel client, TCP splice
 tests/               unit and integration tests
 docs/                architecture diagram
 vcpkg.json           dependency manifest

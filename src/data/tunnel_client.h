@@ -1,25 +1,20 @@
 #pragma once
+
+#include "protocol/packet.h"
+
 #include <asio.hpp>
-#include <asio/ssl.hpp>
+
 #include <array>
-#include <vector>
-#include <memory>
-#include <mutex>
-#include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <memory>
+#include <mutex>
 #include <string>
-#include <string_view>
-#include "logger/logger.h"
+#include <vector>
 
 using asio::ip::tcp;
 
-struct Packet {
-    uint32_t type;
-    uint32_t value;
-};
-
-struct link_par {
+struct TunnelPair {
     std::shared_ptr<tcp::socket> data_socket;
     std::shared_ptr<tcp::socket> client_socket;
     uint64_t pair_id = 0;
@@ -27,23 +22,10 @@ struct link_par {
     std::shared_ptr<std::atomic<bool>> closing = std::make_shared<std::atomic<bool>>(false);
 };
 
-class Client;
-
-// Owns one control-channel session against Obelisk.
-struct Session : public std::enable_shared_from_this<Session> {
-    explicit Session(asio::io_context& io_ctx) : io(io_ctx) {}
-
-    asio::io_context& io;
-    std::shared_ptr<Client> client;
-    std::shared_ptr<asio::ssl::stream<tcp::socket>> control;
-    std::atomic<bool> tearing_down{false};
-
-    void teardown(std::string_view reason);
-};
-
-class Client : public std::enable_shared_from_this<Client> {
+// Forwards traffic between an Obelisk data socket and the local service.
+class TunnelClient : public std::enable_shared_from_this<TunnelClient> {
 public:
-    Client(const uint32_t id,
+    TunnelClient(uint32_t id,
         const std::string& server_ip,
         const std::string& local_ip,
         uint16_t local_port,
@@ -60,14 +42,14 @@ public:
     uint16_t get_pool_size();
 
     uint64_t allocate_pair_id_for_test();
-    void add_pair_for_test(const link_par& pair);
+    void add_pair_for_test(const TunnelPair& pair);
 
 protected:
     void splice_loop(std::shared_ptr<tcp::socket> in_sock,
         std::shared_ptr<tcp::socket> out_sock,
         uint64_t pair_id);
 
-    void start_splice(const link_par& pair);
+    void start_splice(const TunnelPair& pair);
 
 private:
     uint64_t make_pair_id();
@@ -80,17 +62,12 @@ private:
     uint16_t data_port_;
     asio::io_context& io_;
 
-    std::vector<link_par> link_pool_;
+    std::vector<TunnelPair> link_pool_;
     std::mutex link_pool_mutex_;
     std::atomic<uint64_t> next_pair_id_;
     static constexpr std::size_t BuffSize = 64 * 1024;
 };
 
-void create_client(std::shared_ptr<Session> session,
-    uint32_t data_port,
-    uint32_t client_port,
-    const Config& config);
-
-void async_receive_command(std::shared_ptr<Session> session);
-
-void connect_to_obelisk_server(std::shared_ptr<Session> session, Config config);
+// Compatibility aliases used by existing tests.
+using Client = TunnelClient;
+using link_par = TunnelPair;

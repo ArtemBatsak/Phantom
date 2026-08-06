@@ -1,14 +1,15 @@
-﻿#include <asio.hpp>
+#include "config/config.h"
+#include "control/session.h"
+#include "logging/logging.h"
+
+#include <asio.hpp>
+
 #include <atomic>
 #include <chrono>
 #include <csignal>
-#include <cstdint>
 #include <memory>
 #include <thread>
 #include <vector>
-
-#include "logger/logger.h"
-#include "server/server_class.h"
 
 namespace {
 std::atomic<bool> g_shutdown{false};
@@ -29,7 +30,7 @@ int main()
     init_logging();
     spdlog::info("Phantom starting up...");
 
-    const Config config = start_up();
+    const Config config = load_config();
     spdlog::info(
         "Configuration loaded: SERVER_IP={}, LOCAL_IP={}, CONTROL_PORT={}, LOCAL_PORT={}, ID_CLIENT={}, POOL_SIZE={}",
         config.SERVER_IP,
@@ -40,7 +41,7 @@ int main()
         config.POOL_SIZE);
 
     while (!g_shutdown.load(std::memory_order_relaxed)) {
-        try { 
+        try {
             asio::io_context io;
             auto session = std::make_shared<Session>(io);
 
