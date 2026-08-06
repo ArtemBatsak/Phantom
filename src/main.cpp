@@ -40,7 +40,7 @@ int main()
         config.POOL_SIZE);
 
     while (!g_shutdown.load(std::memory_order_relaxed)) {
-        try {
+        try { 
             asio::io_context io;
             auto session = std::make_shared<Session>(io);
 
