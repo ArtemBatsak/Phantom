@@ -145,7 +145,9 @@ void TunnelClient::splice_loop(std::shared_ptr<tcp::socket> in_sock,
                         spdlog::error("Pair {}: read error ({}): {}",
                             pair_id, ec.value(), ec.message());
                     }
+                    *do_read = nullptr;
                     self->remove_pair(pair_id);
+
                     return;
                 }
 
@@ -158,7 +160,9 @@ void TunnelClient::splice_loop(std::shared_ptr<tcp::socket> in_sock,
                                 ec_write != asio::error::operation_aborted) {
                                 spdlog::error("Pair {}: write error ({}): {}",
                                     pair_id, ec_write.value(), ec_write.message());
+
                             }
+                            *do_read = nullptr;
                             self->remove_pair(pair_id);
                             return;
                         }
