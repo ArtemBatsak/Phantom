@@ -425,3 +425,37 @@ TEST(ObeliskSplicing, DataIntegrityTransfer) {
     io.stop();
     if (io_thread.joinable()) io_thread.join();
 }
+
+TEST(ObeliskSplicing, ClosedPairReleasesSockets) {
+    asio::io_context io;
+    const uint16_t LOCAL_PORT = 19998;
+    const uint16_t DATA_PORT = 18889;
+
+    auto client = std::make_shared<ClientTestWrapper>(
+        1, "127.0.0.1", "127.0.0.1", LOCAL_PORT, DATA_PORT, io);
+    TcpServerMock local_service(io, LOCAL_PORT);
+    TcpServerMock server_data_entry(io, DATA_PORT);
+
+    std::weak_ptr<tcp::socket> weak_data;
+    std::weak_ptr<tcp::socket> weak_client;
+    {
+        link_par pair;
+        pair.pair_id = 1;
+        pair.data_socket = std::make_shared<tcp::socket>(io);
+        pair.client_socket = std::make_shared<tcp::socket>(io);
+        pair.data_socket->connect(tcp::endpoint(asio::ip::make_address("127.0.0.1"), DATA_PORT));
+        pair.client_socket->connect(tcp::endpoint(asio::ip::make_address("127.0.0.1"), LOCAL_PORT));
+        server_data_entry.accept_one();
+        local_service.accept_one();
+        weak_data = pair.data_socket;
+        weak_client = pair.client_socket;
+        client->test_start_splice(pair);
+    }
+
+    server_data_entry.socket().close();
+    io.run_for(std::chrono::seconds(2));
+
+    EXPECT_EQ(client->get_pool_size(), 0);
+    EXPECT_TRUE(weak_data.expired());
+    EXPECT_TRUE(weak_client.expired());
+}
